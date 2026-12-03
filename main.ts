@@ -43,8 +43,19 @@ function main(): void {
   if (width > MAX_DIM || height > MAX_DIM) {
     fail(`asset is ${width}x${height}, over the ${MAX_DIM}x${MAX_DIM} cap`);
   }
+  // IHDR must be the first chunk: length 13, type "IHDR" at offset 12.
+  if (buf.length < 33 || buf.readUInt32BE(8) !== 13 || buf.toString('ascii', 12, 16) !== 'IHDR') {
+    fail('asset has no IHDR first chunk');
+  }
   if (buf.length > MAX_BYTES) {
     fail(`asset is ${buf.length} bytes, over the ${MAX_BYTES} cap`);
+  }
+  // A whole PNG ends with the IEND trailer: length 0, type "IEND",
+  // CRC 0xAE426082. A truncated file passes the magic/IHDR checks
+  // above, so verify the trailer to prove the asset is complete.
+  const IEND = Buffer.from([0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+  if (buf.length < 45 || !buf.subarray(buf.length - 12).equals(IEND)) {
+    fail('asset is truncated: missing IEND trailer');
   }
 
   mkdirSync('/output', { recursive: true });
